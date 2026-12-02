@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHIP IT! — one-prompt browser game</title>
+<style>
+  body{margin:0;background:#070812;color:#fff;font-family:system-ui,sans-serif;
+       display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px}
+  h1{margin:0;font-size:34px;letter-spacing:1px}
+  h1 span{color:#7CFC9A}
+  p{margin:0;color:#aab;max-width:520px;text-align:center}
+  canvas{background:#0d1026;border:2px solid #2a2f5a;border-radius:14px;
+         max-width:94vw;height:auto;touch-action:none}
+  button{background:#7CFC9A;border:0;border-radius:999px;padding:10px 22px;
+         font-weight:800;font-size:16px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>SHIP <span>IT!</span></h1>
+<p>You are the AI agent. Dodge the bugs, grab coffee and prompts,
+   and deploy before the deadline. Move with mouse, touch, or arrow keys.</p>
+<canvas id="c" width="540" height="720"></canvas>
+<button id="start">▶ Deploy</button>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=cv.width,H=cv.height;
+let player,items,score,lives,combo,timer,running=false,keys={},spawnAt=0;
+function reset(){
+  player={x:W/2,y:H-90,r:26};
+  items=[];score=0;lives=3;combo=0;timer=45;spawnAt=0;
+}
+function spawn(now){
+  const roll=Math.random();
+  const kind=roll<0.52?'bug':roll<0.78?'coffee':'prompt';
+  items.push({kind,x:40+Math.random()*(W-80),y:-40,
+    vy:2.6+Math.random()*2.4+(45-timer)*0.045,
+    vx:(Math.random()-0.5)*1.2,r:kind==='bug'?24:20,spin:Math.random()*6.28});
+  spawnAt=now+Math.max(280,720-(45-timer)*11);
+}
+function drawAgent(x,y){
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle='#7CFC9A';ctx.beginPath();ctx.arc(0,0,26,0,6.29);ctx.fill();
+  ctx.fillStyle='#070812';
+  ctx.beginPath();ctx.arc(-9,-5,4.5,0,6.29);ctx.arc(9,-5,4.5,0,6.29);ctx.fill();
+  ctx.strokeStyle='#070812';ctx.lineWidth=3;ctx.beginPath();
+  ctx.arc(0,4,11,0.25,2.89);ctx.stroke();
+  ctx.strokeStyle='#7CFC9A';ctx.lineWidth=4;ctx.beginPath();
+  ctx.moveTo(0,-26);ctx.lineTo(0,-40);ctx.stroke();
+  ctx.fillStyle='#FFD166';ctx.beginPath();ctx.arc(0,-44,6,0,6.29);ctx.fill();
+  ctx.restore();
+}
+function drawItem(it){
+  ctx.save();ctx.translate(it.x,it.y);ctx.rotate(Math.sin(it.spin)*0.25);
+  ctx.font='38px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(it.kind==='bug'?'🐛':it.kind==='coffee'?'☕':'💬',0,0);
+  ctx.restore();
+}
+function frame(now){
+  if(!running)return;
+  timer-=1/60;
+  if(keys.ArrowLeft)player.x-=6;
+  if(keys.ArrowRight)player.x+=6;
+  player.x=Math.max(30,Math.min(W-30,player.x));
+  if(now>spawnAt)spawn(now);
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='#1b2047';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=45){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=45){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+  items=items.filter(it=>{
+    it.y+=it.vy;it.x+=it.vx;it.spin+=0.05;
+    const d=Math.hypot(it.x-player.x,it.y-player.y);
+    if(d<it.r+player.r){
+      if(it.kind==='bug'){lives--;combo=0;}
+      else{combo++;score+=(it.kind==='coffee'?15:25)+combo*2;}
+      return false;
+    }
+    if(it.y>H+50){if(it.kind!=='bug')combo=0;return false;}
+    drawItem(it);return true;
+  });
+  drawAgent(player.x,player.y);
+  ctx.fillStyle='#fff';ctx.font='bold 24px system-ui';ctx.textAlign='left';
+  ctx.fillText('SCORE '+score,16,34);
+  ctx.textAlign='right';
+  ctx.fillText('⏱ '+Math.max(0,Math.ceil(timer))+'  '+'❤️'.repeat(Math.max(0,lives)),W-16,34);
+  if(combo>=3){ctx.textAlign='center';ctx.fillStyle='#FFD166';
+    ctx.fillText('COMBO x'+combo,W/2,70);}
+  if(lives<=0||timer<=0){
+    running=false;
+    ctx.fillStyle='rgba(7,8,18,0.82)';ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#7CFC9A';ctx.font='bold 52px system-ui';ctx.textAlign='center';
+    ctx.fillText(lives>0?'SHIPPED! 🚀':'CRASHED 🐛',W/2,H/2-30);
+    ctx.fillStyle='#fff';ctx.font='bold 30px system-ui';
+    ctx.fillText('Final score: '+score,W/2,H/2+30);
+    document.getElementById('start').textContent='↻ Deploy again';
+    return;
+  }
+  requestAnimationFrame(frame);
+}
+function moveTo(clientX){
+  const r=cv.getBoundingClientRect();
+  player.x=(clientX-r.left)*(W/r.width);
+}
+cv.addEventListener('pointermove',e=>{if(running)moveTo(e.clientX);});
+cv.addEventListener('pointerdown',e=>{if(running)moveTo(e.clientX);});
+addEventListener('keydown',e=>keys[e.key]=true);
+addEventListener('keyup',e=>keys[e.key]=false);
+document.getElementById('start').onclick=()=>{
+  reset();running=true;requestAnimationFrame(frame);
+};
+reset();drawAgent(player.x,player.y);
+ctx.fillStyle='#fff';ctx.font='bold 30px system-ui';ctx.textAlign='center';
+ctx.fillText('Press Deploy',W/2,H/2);
+</script>
+</body>
+</html>
